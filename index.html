@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>智能座位預約系統</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-gray-100 min-h-screen flex flex-col items-center justify-center p-4 font-sans">
+
+    <div class="bg-white rounded-2xl shadow-xl p-8 max-w-sm w-full text-center">
+        <h1 class="text-2xl font-bold text-gray-800 mb-2">スマート 1號座位</h1>
+        <p class="text-gray-500 mb-6">實時座位預約與報到系統</p>
+
+        <div id="statusBox" class="bg-gray-200 text-gray-700 text-lg font-semibold py-4 px-6 rounded-xl mb-6 transition-all duration-300">
+            正在連線至資料庫...
+        </div>
+
+        <button id="actionBtn" disabled class="w-full bg-gray-400 text-white font-bold py-3 px-4 rounded-xl shadow-md cursor-not-allowed transition-all duration-200 hover:scale-[1.02] active:scale-[0.98]">
+            請稍候...
+        </button>
+
+        <div id="scanSuccess" class="hidden mt-4 text-green-600 font-medium text-sm">
+            🎉 掃碼驗證成功！請等待鏡頭確認入座...
+        </div>
+    </div>
+
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
+        import { getDatabase, ref, onValue, set } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js";
+
+        // ⚠️ 填入你自己的 Firebase 金鑰資訊
+        const firebaseConfig = {
+            apiKey: "AIzaSyCA9ZXQTDhoKg_JDg63YqGjjc2IzFNXCG8",
+            authDomain: "arduino-839b5.firebaseapp.com",
+            databaseURL: "https://arduino-839b5-default-rtdb.firebaseio.com",
+            projectId: "arduino-839b5",
+            storageBucket: "arduino-839b5.firebasestorage.app",
+            messagingSenderId: "468211857317",
+            appId: "1:468211857317:web:27377d2b20c7a867391a4c"
+        };
+
+        // 初始化 Firebase
+        const app = initializeApp(firebaseConfig);
+        const db = getDatabase(app);
+
+        // 綁定資料庫欄位
+        const stateRef = ref(db, '/Seat_State');
+        const qrScannedRef = ref(db, '/QR_Scanned');
+
+        // 獲取網頁 UI 元件
+        const statusBox = document.getElementById('statusBox');
+        const actionBtn = document.getElementById('actionBtn');
+        const scanSuccess = document.getElementById('scanSuccess');
+
+        // 檢查網址有沒有帶有掃碼參數 ?action=scan
+        const urlParams = new URLSearchParams(window.location.search);
+        const isScanning = urlParams.get('action') === 'scan';
+
+        let currentStatus = "";
+
+        // 📡 實時監聽 Firebase 的座位狀態
+        onValue(stateRef, (snapshot) => {
+            currentStatus = snapshot.val();
+            
+            // 根據不同狀態，改變網頁顏色與按鈕文字
+            if (currentStatus === "FREE") {
+                statusBox.className = "bg-green-100 text-green-800 text-lg font-bold py-4 px-6 rounded-xl mb-6";
+                statusBox.innerText = "🟢 目前空閒 (FREE)";
+                
+                actionBtn.disabled = false;
+                actionBtn.className = "w-full bg-green-500 hover:bg-green-600 text-white font-bold py-3 px-4 rounded-xl shadow-md transition-all duration-200 hover:scale-[1.02]";
+                actionBtn.innerText = "立即預約座位";
+            } 
+            else if (currentStatus === "RESERVED") {
+                statusBox.className = "bg-orange-100 text-orange-800 text-lg font-bold py-4 px-6 rounded-xl mb-6";
+                statusBox.innerText = "🟠 預約中 (RESERVED)";
+                
+                actionBtn.disabled = true;
+                actionBtn.className = "w-full bg-gray-300 text-gray-500 font-bold py-3 px-4 rounded-xl cursor-not-allowed";
+                actionBtn.innerText = "已被他人預約";
+            } 
+            else if (currentStatus === "QR_CHECKIN") {
+                statusBox.className = "bg-blue-100 text-blue-800 text-lg font-bold py-4 px-6 rounded-xl mb-6";
+                statusBox.innerText = "🔵 等待報到中 (QR_CHECKIN)";
+                
+                // 如果使用者是透過「掃描螢幕 QR Code」進來這個網頁的
+                if (isScanning) {
+                    actionBtn.disabled = false;
+                    actionBtn.className = "w-full bg-blue-500 hover:bg-blue-600 text-white font-bold py-3 px-4 rounded-xl shadow-md transition-all duration-200 hover:scale-[1.02]";
+                    actionBtn.innerText = "確認驗證報到";
+                } else {
+                    actionBtn.disabled = true;
+                    actionBtn.className = "w-full bg-gray-300 text-gray-500 font-bold py-3 px-4 rounded-xl cursor-not-allowed";
+                    actionBtn.innerText = "現場正等待報到驗證";
+                }
+            } 
+            else if (currentStatus === "USING") {
+                statusBox.className = "bg-red-100 text-red-800 text-lg font-bold py-4 px-6 rounded-xl mb-6";
+                statusBox.innerText = "🔴 使用中 (USING)";
+                
+                actionBtn.disabled = true;
+                actionBtn.className = "w-full bg-gray-300 text-gray-500 font-bold py-3 px-4 rounded-xl cursor-not-allowed";
+                actionBtn.innerText = "座位使用中";
+            } 
+            else if (currentStatus === "AWAY") {
+                statusBox.className = "bg-purple-100 text-purple-800 text-lg font-bold py-4 px-6 rounded-xl mb-6";
+                statusBox.innerText = "🟣 暫時離開倒數中 (AWAY)";
+                
+                actionBtn.disabled = true;
+                actionBtn.className = "w-full bg-gray-300 text-gray-500 font-bold py-3 px-4 rounded-xl cursor-not-allowed";
+                actionBtn.innerText = "使用者暫時離開";
+            }
+        });
+
+        // 🖱️ 按鈕點擊事件
+        actionBtn.addEventListener('click', () => {
+            // 情境 1：在綠燈 FREE 時點擊 ➡️ 觸約座位
+            if (currentStatus === "FREE") {
+                set(stateRef, "RESERVED");
+                alert("預約成功！請於現場按下硬體按鈕顯示報到 QR Code。");
+            } 
+            // 情境 2：掃碼進來在 QR_CHECKIN 時點擊 ➡️ 觸發手機驗證成功
+            else if (currentStatus === "QR_CHECKIN" && isScanning) {
+                set(qrScannedRef, true); // 通知 ESP32-CAM 使用者手機已經掃完碼了
+                scanSuccess.classList.remove('hidden');
+                actionBtn.disabled = true;
+                actionBtn.innerText = "驗證成功，請就座";
+                actionBtn.className = "w-full bg-green-500 text-white font-bold py-3 px-4 rounded-xl cursor-not-allowed";
+            }
+        });
+    </script>
+</body>
+</html>
